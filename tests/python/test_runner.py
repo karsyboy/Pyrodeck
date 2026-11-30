@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import support
 from support import HOST_ID, FakeHost, FakePyrolight, isolate_state, process_alive, record_connections
@@ -34,7 +35,7 @@ def options(**overrides) -> CommandLineOptions:
 
 
 def settings(port: int, exec_path: str, *, runner_type=RunnerType.SteamApp, steam_app_id=892970, app_name=None,
-             action=None, cmd_options=None, host_id=HOST_ID, wake_on_lan=0, remote_app_id=None):
+             action=None, cmd_options=None, host_id=HOST_ID, wake_on_lan=0, remote_app_id=None, wol_enabled=True):
     return {
         "runner_type": runner_type,
         "cmd_options": cmd_options or options(),
@@ -49,6 +50,7 @@ def settings(port: int, exec_path: str, *, runner_type=RunnerType.SteamApp, stea
         "mac": "00:00:00:00:00:00",
         "timeouts": {"servicePing": 1, "wakeOnLan": wake_on_lan},
         "pyrolight_exec_path": exec_path,
+        "wol_enabled": wol_enabled,
         "send_wol_once": True,
         "custom_wol_exec_path": None,
         "wol_port": 9,
@@ -112,6 +114,17 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
             # Nothing listens on this port.
             await PyroshineRunner.run(settings(9, str(self.pyrolight.executable)), None)  # type: ignore[arg-type]
         self.assertEqual(caught.exception.result, Result.GameStreamDead)
+        self.assertEqual(self.pyrolight.invocations(), [])
+
+    async def test_offline_host_with_wake_on_lan_off_is_never_woken(self):
+        with mock.patch("lib.utils.wake_on_lan", new=mock.AsyncMock()) as wake, \
+                self.assertRaises(RunnerError) as caught:
+            # A long wake timeout would retry for a minute if WOL were on.
+            await asyncio.wait_for(PyroshineRunner.run(
+                settings(9, str(self.pyrolight.executable), wake_on_lan=60, wol_enabled=False), None), 10)  # type: ignore[arg-type]
+        self.assertEqual(caught.exception.result, Result.GameStreamDead)
+        self.assertIn("Wake-on-LAN is off", caught.exception.message)
+        wake.assert_not_called()
         self.assertEqual(self.pyrolight.invocations(), [])
 
     async def test_another_host_at_the_address_is_rejected(self):

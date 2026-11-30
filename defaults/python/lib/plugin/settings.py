@@ -47,6 +47,10 @@ class GameStreamAppsSettings(TypedDict):
 
 
 class WolSettings(TypedDict):
+    # Off: PyroDeck never sends Wake-on-LAN to this host.
+    enabled: bool
+    # Ask before a launch wakes the host when it is offline.
+    promptBeforeWake: bool
     useCustomWolExec: bool
     sendOnce: bool
     customWolExecPath: str
@@ -81,7 +85,7 @@ class GameSessionSettings(TypedDict):
 
 class UserSettings(TypedDict):
     # Continues MoonDeck's numbering: 44 is the first PyroDeck schema.
-    version: Literal[48]
+    version: Literal[49]
     currentHostId: Optional[str]
     gameSession: GameSessionSettings
     hostSettings: Dict[str, HostSettings]
@@ -152,11 +156,13 @@ class UserSettingsManager(SettingsManager[UserSettings]):
         return self._default_settings()
 
     def _migrate_settings(self, data: dict):
-        # MoonDeck 1.14 numbers its setup command schema 44, which PyroDeck
-        # already used for its first schema. A MoonDeck seed still has the
-        # Buddy client ID that PyroDeck's 44 removed, so it continues from 43.
+        # MoonDeck 1.14 numbers its schemas 44 (setup command) and 45 (WOL
+        # switch and prompt), which PyroDeck already used for its own. A
+        # MoonDeck seed still has the Buddy client ID that PyroDeck's 44
+        # removed, so it continues from 43; its per-host WOL keys survive the
+        # PyroDeck migrations untouched.
         moondeck_setup_command = None
-        if data["version"] == 44 and "clientId" in data:
+        if data["version"] in (44, 45) and "clientId" in data:
             data["version"] = 43
             moondeck_setup_command = data.pop("setupCommand", None)
         if data["version"] == 1:
@@ -427,3 +433,12 @@ class UserSettingsManager(SettingsManager[UserSettings]):
         if data["version"] == 47:
             data["version"] = 48
             data["setupCommand"] = moondeck_setup_command or ""
+        if data["version"] == 48:
+            data["version"] = 49
+            # From MoonDeck 1.14: Wake-on-LAN can be turned off per host, and a
+            # launch asks before waking an offline host. A MoonDeck seed keeps
+            # its own choices.
+            for host in data["hostSettings"].keys():
+                wol_settings = data["hostSettings"][host]["wolSettings"]
+                wol_settings.setdefault("enabled", True)
+                wol_settings.setdefault("promptBeforeWake", True)

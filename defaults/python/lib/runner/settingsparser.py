@@ -29,6 +29,8 @@ class RunnerSettings(TypedDict):
     mac: str
     timeouts: RunnerTimeouts
     pyrolight_exec_path: Optional[str]
+    # Off: the runner never wakes the host and fails at once when it is offline.
+    wol_enabled: bool
     send_wol_once: bool
     custom_wol_exec_path: Optional[str]
     wol_port: int
@@ -178,6 +180,7 @@ async def parse_settings() -> RunnerSettings:
             "wakeOnLan": host_settings["runnerTimeouts"]["wakeOnLan"],
         },
         "pyrolight_exec_path": user_settings["moonlightExecPath"] if user_settings["useMoonlightExec"] else None,
+        "wol_enabled": wol_settings.get("enabled", True),
         "send_wol_once": wol_settings["sendOnce"],
         "custom_wol_exec_path": wol_settings["customWolExecPath"] if wol_settings["useCustomWolExec"] else None,
         "wol_port": wol_settings["port"],

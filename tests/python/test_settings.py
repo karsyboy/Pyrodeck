@@ -64,7 +64,7 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_fresh_install_without_moondeck_gets_buddy_free_defaults(self):
         settings = await UserSettingsManager(self.pyrodeck, self.moondeck).read_or_update()
-        self.assertEqual(settings["version"], 48)
+        self.assertEqual(settings["version"], 49)
         self.assertNotIn("clientId", settings)
         self.assertEqual(settings["hostSettings"], {})
         self.assertTrue(self.pyrodeck.exists())
@@ -89,7 +89,7 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(settings["moonlightExecPath"], "")
 
         written = json.loads(self.pyrodeck.read_text())
-        self.assertEqual(written["version"], 48)
+        self.assertEqual(written["version"], 49)
 
     async def test_existing_pyrodeck_settings_win_over_moondeck(self):
         await UserSettingsManager(self.pyrodeck, None).read_or_update()
@@ -101,7 +101,7 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
         # MoonDeck 1.14 reuses schema number 44 for its setup command.
         self.write_moondeck({**MOONDECK_43, "version": 44, "setupCommand": "'/home/deck/wake host.sh'"})
         settings = await UserSettingsManager(self.pyrodeck, self.moondeck).read_or_update()
-        self.assertEqual(settings["version"], 48)
+        self.assertEqual(settings["version"], 49)
         self.assertEqual(settings["setupCommand"], "'/home/deck/wake host.sh'")
         self.assertNotIn("clientId", settings)
         self.assertEqual(settings["hostSettings"]["B1B2C3D4"]["address"], "192.168.1.10")
@@ -114,12 +114,38 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
         self.pyrodeck.parent.mkdir(parents=True)
         self.pyrodeck.write_text(json.dumps(old))
         settings = await manager.read_or_update()
-        self.assertEqual((settings["version"], settings["setupCommand"]), (48, ""))
+        self.assertEqual((settings["version"], settings["setupCommand"]), (49, ""))
+
+    async def test_moondeck_1_14_wol_choices_are_kept(self):
+        # MoonDeck 1.14 schema 45 adds the per-host WOL switch and prompt.
+        seed = json.loads(json.dumps(MOONDECK_43))
+        seed.update(version=45, setupCommand="wake.sh")
+        seed["hostSettings"]["B1B2C3D4"]["wolSettings"].update(enabled=False, promptBeforeWake=False)
+        self.write_moondeck(seed)
+        settings = await UserSettingsManager(self.pyrodeck, self.moondeck).read_or_update()
+        wol = settings["hostSettings"]["B1B2C3D4"]["wolSettings"]
+        self.assertEqual((settings["version"], settings["setupCommand"]), (49, "wake.sh"))
+        self.assertEqual((wol["enabled"], wol["promptBeforeWake"]), (False, False))
+        self.assertNotIn("clientId", settings)
+
+    async def test_pyrodeck_48_hosts_gain_wake_on_lan_with_a_prompt(self):
+        seed = json.loads(json.dumps(MOONDECK_43))
+        self.write_moondeck(seed)
+        settings = await UserSettingsManager(self.pyrodeck, self.moondeck).read_or_update()
+        old = json.loads(self.pyrodeck.read_text())
+        old["version"] = 48
+        for key in ("enabled", "promptBeforeWake"):
+            old["hostSettings"]["B1B2C3D4"]["wolSettings"].pop(key)
+        self.pyrodeck.write_text(json.dumps(old))
+        settings = await UserSettingsManager(self.pyrodeck).read_or_update()
+        wol = settings["hostSettings"]["B1B2C3D4"]["wolSettings"]
+        self.assertEqual((settings["version"], wol["enabled"], wol["promptBeforeWake"]), (49, True, True))
+        self.assertEqual((wol["port"], wol["sendOnce"]), (9, False))
 
     async def test_an_unreadable_moondeck_file_falls_back_to_defaults(self):
         self.write_moondeck({"version": 999, "garbage": True})
         settings = await UserSettingsManager(self.pyrodeck, self.moondeck).read_or_update()
-        self.assertEqual(settings["version"], 48)
+        self.assertEqual(settings["version"], 49)
         self.assertEqual(settings["hostSettings"], {})
 
 
@@ -136,7 +162,7 @@ class NativeButtonMigrationTest(unittest.IsolatedAsyncioTestCase):
                        buttonPosition={"offsetX": "999px"}, buttonStyle={"theme": "Clean"})
             path.write_text(json.dumps(old))
             migrated = await manager.read_or_update()
-            self.assertEqual(migrated["version"], 48)
+            self.assertEqual(migrated["version"], 49)
             self.assertNotIn("enableMoondeckShortcuts", migrated)
             self.assertNotIn("buttonPosition", migrated)
             self.assertNotIn("buttonStyle", migrated)
@@ -152,7 +178,7 @@ class PrereleaseSettingsTest(unittest.IsolatedAsyncioTestCase):
             path.write_text(json.dumps(old))
             settings = await UserSettingsManager(path, installed_version="0.3.0-prerelease.2").read_or_update()
             self.assertEqual((settings["version"], settings["pyrolightPrereleases"], settings["pyrodeckPrereleases"]),
-                             (48, True, True))
+                             (49, True, True))
             self.assertTrue(json.loads(path.read_text())["pyrodeckPrereleases"])
 
     async def test_v46_drops_the_toggle_that_hid_the_library_action(self):
@@ -162,7 +188,7 @@ class PrereleaseSettingsTest(unittest.IsolatedAsyncioTestCase):
             old.update(version=46, enableMoondeckShortcuts=False, enableMoondeckButtonPrompt=False)
             path.write_text(json.dumps(old))
             settings = await UserSettingsManager(path).read_or_update()
-            self.assertEqual(settings["version"], 48)
+            self.assertEqual(settings["version"], 49)
             for removed in ("enableMoondeckShortcuts", "enableMoondeckButtonPrompt"):
                 self.assertNotIn(removed, settings)
                 self.assertNotIn(removed, json.loads(path.read_text()))

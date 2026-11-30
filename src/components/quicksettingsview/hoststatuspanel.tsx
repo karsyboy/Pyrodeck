@@ -75,7 +75,7 @@ export const HostStatusPanel: FC<Props> = ({
           noSeparator={hostInfo === null || hostInfo.appSources > 0}
         />
       </PanelSectionRow>
-      {serverStatus === "Offline" && (
+      {serverStatus === "Offline" && currentHostSettings.wolSettings.enabled && (
         <PanelSectionRow>
           <ActionButton
             disabled={serverRefreshStatus}

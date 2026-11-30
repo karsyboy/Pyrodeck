@@ -87,6 +87,10 @@ class SetupCommandSettingsTest(unittest.IsolatedAsyncioTestCase):
         parsed = await self.parse(RunnerType.Utility, "/home/deck/wake.sh")
         self.assertIsNone(parsed["setup_command"])
 
+    async def test_wake_on_lan_switch_reaches_the_runner(self):
+        parsed = await self.parse(RunnerType.SteamApp, "")
+        self.assertTrue(parsed["wol_enabled"], "settings without the switch keep waking")
+
     async def test_an_empty_command_is_none(self):
         parsed = await self.parse(RunnerType.SteamApp, "   ")
         self.assertIsNone(parsed["setup_command"])

@@ -43,6 +43,7 @@ import { Subscription, pairwise } from "rxjs";
 import { getEnvKeyValueNumber, getEnvKeyValueString, makeEnvKeyValue } from "./envutils";
 import { AppDetails } from "@decky/ui/dist/globals/steam-client/App";
 import { AppSyncState } from "./appsyncstate";
+import { ConnectivityManager } from "./connectivitymanager";
 import { EThirdPartyControllerConfiguration } from "@decky/ui/dist/globals/steam-client/Input";
 import { ExternalAppShortcuts } from "./externalappshortcuts";
 import { MoonDeckAppProxy } from "./moondeckapp";
@@ -156,6 +157,13 @@ export function findOwnedLaunch(allDetails: AppDetails[], status: SessionStatus,
   });
   return matches.length === 1 ? matches[0] : null;
 }
+
+export type WolPromptResult =
+  { action: "wake"; dontAskAgain: boolean } |
+  { action: "decline"; dontAskAgain: boolean } |
+  { action: "dismiss" };
+
+export type WolPromptHandler = (hostName: string) => Promise<WolPromptResult>;
 
 export class MoonDeckAppLauncher {
   private unregisterLifetime: (() => void) | null = null;
@@ -340,9 +348,53 @@ export class MoonDeckAppLauncher {
     private readonly appSyncState: AppSyncState,
     private readonly settingsManager: SettingsManager,
     private readonly moonDeckAppShortcuts: MoonDeckAppShortcuts,
-    private readonly externalAppShortcuts: ExternalAppShortcuts
+    private readonly externalAppShortcuts: ExternalAppShortcuts,
+    // Both set: a launch asks before the runner wakes an offline host.
+    private readonly connectivityManager: ConnectivityManager | null = null,
+    private readonly wolPromptHandler: WolPromptHandler | null = null
   ) {
     this.moonDeckApp = new MoonDeckAppProxy();
+  }
+
+  /**
+   * Whether a launch on the selected host goes ahead after asking to wake it
+   * (from MoonDeck 1.14). Only the selected host's status is polled, so a
+   * launch on another host is left to the runner's own wake settings.
+   */
+  private async confirmWake(hostId: string | null, hostSettings: Readonly<HostSettings>): Promise<boolean> {
+    const wol = hostSettings.wolSettings;
+    if (
+      this.connectivityManager === null || this.wolPromptHandler === null ||
+      hostId === null || hostId !== this.settingsManager.settings.value?.currentHostId ||
+      !wol.enabled || !wol.promptBeforeWake || hostSettings.runnerTimeouts.wakeOnLan <= 0
+    ) {
+      return true;
+    }
+
+    await this.connectivityManager.refresh();
+    if (this.settingsManager.settings.value?.currentHostId !== hostId) {
+      logger.log("Selected host changed while checking host status, aborting launch.");
+      return false;
+    }
+    if (this.connectivityManager.serverProxy.status.value !== "Offline") {
+      return true;
+    }
+
+    const result = await this.wolPromptHandler(hostSettings.hostName);
+    if (result.action === "dismiss") {
+      return false;
+    }
+    if (result.dontAskAgain) {
+      this.settingsManager.updateHost((host) => {
+        host.wolSettings.promptBeforeWake = false;
+        if (result.action === "decline") {
+          host.wolSettings.enabled = false;
+        }
+      });
+      // The runner reads the settings file, so write it before it starts.
+      this.settingsManager.flush();
+    }
+    return result.action === "wake";
   }
 
   init(allDetails: AppDetails[]): void {
@@ -571,6 +623,11 @@ export class MoonDeckAppLauncher {
     if (this.appSyncState.getState().syncing) {
       throw new Error("Shortcut sync or cleanup is in progress. Retry when it finishes.");
     }
+
+    if (appType !== AppType.Utility && !await this.confirmWake(selectedHostId, hostSettings)) {
+      return;
+    }
+    ensureActive();
 
     if (this.moonDeckApp.value !== null || await this.moonDeckApp.isStillRunning()) {
       const active = await call<[], SessionStatus>("session_status");

@@ -243,6 +243,58 @@ describe("library launch", () => {
   });
 });
 
+describe("waking an offline host", () => {
+  function makeWakeLauncher(status: "Online" | "Offline", answer: Record<string, unknown>) {
+    const { settingsManager } = makeLauncher();
+    const host = settingsManager.settings.value.hostSettings["host-a"] as Record<string, unknown>;
+    host.hostName = "SuperCube";
+    host.wolSettings = { enabled: true, promptBeforeWake: true };
+    const manager = Object.assign(settingsManager, {
+      updateHost: vi.fn((callback: (settings: unknown) => void) => callback(host)),
+      flush: vi.fn()
+    });
+    const connectivity = { refresh: vi.fn(async () => {}), serverProxy: { status: { value: status } } };
+    const prompt = vi.fn(async () => answer);
+    const moonDeckAppShortcuts = { initializing: false, getId: () => null, removeShortcut: vi.fn(), updateAppLaunchTimestamp: vi.fn() };
+    const launcher = new MoonDeckAppLauncher(new AppSyncState(), manager as never, moonDeckAppShortcuts as never,
+      { initializing: false, getEntryByGameId: vi.fn(() => null) } as never, connectivity as never, prompt as never);
+    launcher.init([...steam.shortcuts.values()] as never);
+    return { launcher, host, manager, prompt };
+  }
+
+  it("does not ask while the host is online", async () => {
+    const { launcher, prompt } = makeWakeLauncher("Online", { action: "dismiss" });
+    await launcher.launchApp(892970, "Valheim", AppType.MoonDeck);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(steam.launched).toHaveLength(1);
+    launcher.deinit();
+  });
+
+  it("launches after the user agrees to wake the host", async () => {
+    const { launcher, prompt } = makeWakeLauncher("Offline", { action: "wake", dontAskAgain: false });
+    await launcher.launchApp(892970, "Valheim", AppType.MoonDeck);
+    expect(prompt).toHaveBeenCalledWith("SuperCube");
+    expect(steam.launched).toHaveLength(1);
+    launcher.deinit();
+  });
+
+  it("turns Wake On LAN off for the host when declined for good", async () => {
+    const { launcher, host, manager } = makeWakeLauncher("Offline", { action: "decline", dontAskAgain: true });
+    await launcher.launchApp(892970, "Valheim", AppType.MoonDeck);
+    expect(steam.launched).toHaveLength(0);
+    expect(host.wolSettings).toEqual({ enabled: false, promptBeforeWake: false });
+    expect(manager.flush).toHaveBeenCalled();
+    launcher.deinit();
+  });
+
+  it("never asks for a pair or quit action", async () => {
+    const { launcher, prompt } = makeWakeLauncher("Offline", { action: "dismiss" });
+    await launcher.launchUtility("pair" as never, "host-a").catch(() => {});
+    expect(prompt).not.toHaveBeenCalled();
+    launcher.deinit();
+  });
+});
+
 describe("ending the host game", () => {
   it("keeps quit pinned to the requested host when another host is the default", async () => {
     const { launcher } = makeLauncher();

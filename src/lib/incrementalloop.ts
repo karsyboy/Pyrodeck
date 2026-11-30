@@ -14,23 +14,10 @@ export class IncrementalLoop {
     this.timeout = timeout;
   }
 
-  async init(): Promise<void> {
-    const release = await this.mutex.acquire();
-    try {
-      this.deinitCalled = false;
-    } finally {
-      release();
-    }
-  }
-
   async start(): Promise<void> {
     const release = await this.mutex.acquire();
     try {
-      if (this.deinitCalled) {
-        return;
-      }
-
-      if (this.stopLoop === null) {
+      if (this.stopLoop === null && !this.deinitCalled) {
         this.stopLoop = asyncLoop(this.callback, this.timeout);
       }
 
@@ -43,7 +30,7 @@ export class IncrementalLoop {
   async stop(): Promise<void> {
     const release = await this.mutex.acquire();
     try {
-      if (this.counter === 0 || this.deinitCalled) {
+      if (this.counter === 0) {
         return;
       }
 
@@ -56,11 +43,23 @@ export class IncrementalLoop {
     }
   }
 
+  async init(): Promise<void> {
+    const release = await this.mutex.acquire();
+    try {
+      this.deinitCalled = false;
+
+      if (this.stopLoop === null && this.counter > 0) {
+        this.stopLoop = asyncLoop(this.callback, this.timeout);
+      }
+    } finally {
+      release();
+    }
+  }
+
   async deinit(): Promise<void> {
     const release = await this.mutex.acquire();
     try {
       this.deinitCalled = true;
-      this.counter = 0;
 
       if (this.stopLoop !== null) {
         await this.stopLoop();

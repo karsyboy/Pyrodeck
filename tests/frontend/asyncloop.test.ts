@@ -20,11 +20,20 @@ describe("host polling teardown", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(callback).toHaveBeenCalledOnce(); expect(vi.getTimerCount()).toBe(0);
   });
-  it("can restart host status polling after logout and login", async () => {
+  it("resumes polling for a view that stays open across logout and login", async () => {
     vi.useFakeTimers(); const callback = vi.fn(); const loop = new IncrementalLoop(callback, 5000);
     await loop.init(); await loop.start(); await vi.advanceTimersByTimeAsync(0);
     await loop.deinit(); expect(vi.getTimerCount()).toBe(0);
+    await loop.init(); await vi.advanceTimersByTimeAsync(0);
+    expect(callback).toHaveBeenCalledTimes(2);
+    await loop.stop(); expect(vi.getTimerCount()).toBe(0);
+  });
+  it("restarts once for a view that closes during logout and opens after login", async () => {
+    vi.useFakeTimers(); const callback = vi.fn(); const loop = new IncrementalLoop(callback, 5000);
     await loop.init(); await loop.start(); await vi.advanceTimersByTimeAsync(0);
+    await loop.deinit(); await loop.stop();
+    await loop.init(); expect(vi.getTimerCount()).toBe(0);
+    await loop.start(); await vi.advanceTimersByTimeAsync(0);
     expect(callback).toHaveBeenCalledTimes(2);
     await loop.stop(); expect(vi.getTimerCount()).toBe(0);
   });

@@ -83,11 +83,15 @@ class PyroshineRunner:
         from ..utils import wake_on_lan
 
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + max(0, settings["timeouts"]["wakeOnLan"])
+        # Wake-on-LAN turned off for the host works like a zero wake timeout:
+        # one availability check, never a wake.
+        wol_enabled = settings.get("wol_enabled", True)
+        wake_timeout = max(0, settings["timeouts"]["wakeOnLan"]) if wol_enabled else 0
+        deadline = loop.time() + wake_timeout
         last_wake = None
         generation = settings.get("generation")
         while True:
-            remaining = max(0.1, deadline - loop.time()) if settings["timeouts"]["wakeOnLan"] > 0 else settings["timeouts"]["servicePing"]
+            remaining = max(0.1, deadline - loop.time()) if wake_timeout > 0 else settings["timeouts"]["servicePing"]
             server = await get_server_info(settings["address"], settings["host_port"],
                                           min(settings["timeouts"]["servicePing"], remaining))
             if server is not None:
@@ -97,6 +101,8 @@ class PyroshineRunner:
                     sessionstate.update(generation, state="connecting", stage="authenticating")
                 return server
             if loop.time() >= deadline:
+                if not wol_enabled:
+                    raise RunnerError(Result.GameStreamDead, "Host is offline, and Wake-on-LAN is off for this host. Turn it on in WOL Settings or start the host yourself.")
                 raise RunnerError(Result.GameStreamDead, "Host did not respond before the wake timeout. Check its power, network and Wake-on-LAN configuration.")
             if last_wake is None or (not settings["send_wol_once"] and loop.time() - last_wake >= 10):
                 if generation:
