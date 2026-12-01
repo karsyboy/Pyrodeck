@@ -117,7 +117,7 @@ export function stringifyDimension(value: Dimension): string {
   const fps = value.fps === null ? "" : `@${value.fps}`;
   const other: string[] = [];
   if (value.bitrate !== null) {
-    other.push(`${value.bitrate} kbps`);
+    other.push(`${value.bitrate / 1000} Mbps`);
   }
   if (value.hdr !== null) {
     other.push(value.hdr ? "HDR On" : "HDR Off");

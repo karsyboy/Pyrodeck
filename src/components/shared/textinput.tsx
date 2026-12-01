@@ -27,7 +27,16 @@ export const TextInput: <T>(props: Props<T>) => ReactElement<Props<T>> = ({ disa
     }
   };
 
-  useEffect(() => handleChange(value, true), [value]);
+  useEffect(() => {
+    // An outside value equal to what is being typed keeps the typed text, so "1." or "1.50" can be
+    // typed into a field that shows the value converted back ("1", "1.5").
+    if (cachedValue !== null) {
+      const typed = convert(cachedValue);
+      const next = convert(value);
+      if (typed.success && next.success && typed.value === next.value) return;
+    }
+    handleChange(value, true);
+  }, [value]);
 
   return (
     <>

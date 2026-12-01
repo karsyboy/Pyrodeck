@@ -82,3 +82,32 @@ describe("Pyrolight microphone settings", () => {
     expect(echo().getAttribute("data-disabled")).toBe("false");
   });
 });
+
+describe("Pyrolight bitrate in Mbps", () => {
+  const bitrateRegistry = [
+    { key: "bitrateKbps", category: "Video", scope: "profile", application: "reconnect", type: "integer", minimum: 500, maximum: 3000000 }
+  ];
+
+  it("labels the bitrate in Mbps and shows a saved value in Mbps", async () => {
+    current.settings = {
+      preferences: { ...preferences({ bitrateKbps: 150000 }), registry: bitrateRegistry },
+      pending: { bitrateKbps: 1500 },
+      busy: false
+    };
+    await act(async () => root.render(<PyrolightSettings category="Video" />));
+    expect(container.textContent).toContain("Bitrate (Mbps)");
+    expect(container.textContent).toContain("Saved: 150 Mbps");
+    expect(container.textContent).not.toContain("Kbps");
+  });
+
+  it("converts Mbps text to the Kbps Pyrolight stores", async () => {
+    const { formatMbps, parseMbps } = await import("../../src/components/shared/mbpsinput");
+    expect(formatMbps(1500)).toBe("1.5");
+    expect(formatMbps(150000)).toBe("150");
+    expect(parseMbps("1.5", 500, 3000000)).toEqual({ success: true, value: 1500 });
+    expect(parseMbps(" 1500 ", 500, 3000000)).toEqual({ success: true, value: 1500000 });
+    expect(parseMbps("0.2", 500, 3000000)).toEqual({ success: false, error: "Must be between 0.5 and 3000 Mbps." });
+    expect(parseMbps("fast").success).toBe(false);
+    expect(parseMbps("").success).toBe(false);
+  });
+});

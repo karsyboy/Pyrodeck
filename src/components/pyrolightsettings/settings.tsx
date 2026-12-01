@@ -9,6 +9,7 @@ import {
   showModal
 } from "@decky/ui";
 import { FC, useEffect, useState, useSyncExternalStore } from "react";
+import { MbpsInput, NumericTextInput, formatMbps } from "../shared";
 import {
   SettingDescriptor,
   SettingValue,
@@ -17,14 +18,13 @@ import {
 import { usePyrolight, usePyrolightSettings } from "../../hooks/usepyrolight";
 import { ActionButton } from "../shared/actionbutton";
 import { NetworkTools } from "./networktools";
-import { NumericTextInput } from "../shared";
 import { steamIntegrationStatus } from "../../lib/steamintegrationstatus";
 
 const labels: Record<string, string> = {
   width: "Width (pixels)",
   height: "Height (pixels)",
   fps: "Frame rate (FPS)",
-  bitrateKbps: "Bitrate (Kbps)",
+  bitrateKbps: "Bitrate (Mbps)",
   autoAdjustBitrate: "Automatic bitrate",
   unlockBitrate: "Override bitrate limit",
   enableVsync: "V-Sync",
@@ -70,6 +70,11 @@ const labels: Record<string, string> = {
   language: "Standalone language",
   keepAwake: "Keep display awake"
 };
+/** A saved value as the field shows it: bitrates in Mbps. */
+function savedText(key: string, value: SettingValue | undefined): string {
+  return key === "bitrateKbps" && typeof value === "number" ? `${formatMbps(value)} Mbps` : String(value);
+}
+
 const choiceLabels: Record<string, string> = {
   AC_STEREO: "Stereo",
   AC_51_SURROUND: "5.1 surround",
@@ -171,7 +176,7 @@ const SettingControl: FC<{ descriptor: SettingDescriptor }> = ({
   );
   const label = `${labels[descriptor.key] ?? descriptor.key}${pending ? " • pending" : ""}`;
   const help: Record<string, string> = {
-    bitrateKbps: "1000 Kbps = 1 Mbps. Turn off Automatic bitrate to edit.",
+    bitrateKbps: "Decimals work: 1.5 Mbps. Turn off Automatic bitrate to edit.",
     autoAdjustBitrate:
       "Let Pyrolight choose bitrate for this resolution and frame rate.",
     enableVrr:
@@ -195,7 +200,7 @@ const SettingControl: FC<{ descriptor: SettingDescriptor }> = ({
   const description = [
     reason || help[descriptor.key],
     descriptor.scope === "global" ? "Shared by all profiles." : "",
-    pending ? `Saved: ${String(state.preferences.values[descriptor.key])}` : ""
+    pending ? `Saved: ${savedText(descriptor.key, state.preferences.values[descriptor.key])}` : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -232,13 +237,25 @@ const SettingControl: FC<{ descriptor: SettingDescriptor }> = ({
             ) :
             (
               <Field label={label} description={description} childrenLayout="below">
-                <NumericTextInput
-                  value={value as number}
-                  disabled={disabled}
-                  min={descriptor.minimum}
-                  max={descriptor.maximum}
-                  setValue={setValue}
-                />
+                {descriptor.key === "bitrateKbps" ?
+                    (
+                      <MbpsInput
+                        value={value as number}
+                        disabled={disabled}
+                        minKbps={descriptor.minimum}
+                        maxKbps={descriptor.maximum}
+                        setValue={setValue}
+                      />
+                    ) :
+                    (
+                      <NumericTextInput
+                        value={value as number}
+                        disabled={disabled}
+                        min={descriptor.minimum}
+                        max={descriptor.maximum}
+                        setValue={setValue}
+                      />
+                    )}
               </Field>
             )}
     </PanelSectionRow>

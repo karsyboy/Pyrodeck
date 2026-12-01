@@ -2,6 +2,7 @@ import { FC, useState } from "react";
 import { Field, PanelSection, PanelSectionRow } from "@decky/ui";
 import { ActionButton } from "../shared/actionbutton";
 import { call } from "@decky/api";
+import { formatMbps } from "../shared/mbpsinput";
 import { pyrolightIntegration } from "../../lib/pyrolightintegration";
 import { useCurrentSettings } from "../../hooks";
 
@@ -74,7 +75,7 @@ export const NetworkTools: FC = () => {
           <Field
             label={
               result.ceilingKbps ?
-                `Recommendation: ${result.ceilingKbps} Kbps` :
+                `Recommendation: ${formatMbps(result.ceilingKbps)} Mbps` :
                 "Network buffers"
             }
             description={result.problem ?? result.message}
